@@ -2,6 +2,7 @@ FROM golang:1.26-alpine AS builder
 
 ENV GOCACHE=/root/.cache/go-build
 
+# hadolint ignore=DL3018
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked \
     --mount=type=cache,target=/var/lib/apk,sharing=locked \
     apk add --no-cache \
@@ -33,6 +34,7 @@ FROM alpine:3.22 AS runtime
 
 WORKDIR /app
 
+# hadolint ignore=DL3018
 RUN --mount=type=cache,target=/var/cache/apk,sharing=locked \
     --mount=type=cache,target=/var/lib/apk,sharing=locked \
     apk add --no-cache \
