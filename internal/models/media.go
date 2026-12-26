@@ -154,16 +154,51 @@ func (f *MediaFormat) ToString() string {
 func (f *MediaFormat) GetFileName() string {
 	ext, _ := f.GetInfo()
 	if f.Type == database.MediaTypeAudio && f.Title != "" && f.Artist != "" {
-		artist := strings.ReplaceAll(f.Artist, "/", " ")
-		title := strings.ReplaceAll(f.Title, "/", " ")
+		artist := sanitizeFileName(f.Artist)
+		title := sanitizeFileName(f.Title)
 		uid := strings.ToUpper(uuid.NewString()[:8])
 
-		return fmt.Sprintf("%s - %s [%s].%s", artist, title, uid, ext)
+		base := fmt.Sprintf("%s - %s [%s]", artist, title, uid)
+		base = truncateFileName(base, 200)
+
+		return base + "." + string(ext)
 	}
 	name := uuid.New().String()
 	name = strings.ReplaceAll(name, "-", "")
 
 	return fmt.Sprintf("%s.%s", name, ext)
+}
+
+
+// sanitizeFileName removes characters that are invalid or problematic in file
+// names across operating systems and replaces path separators with spaces.
+func sanitizeFileName(name string) string {
+	name = strings.ReplaceAll(name, "/", " ")
+	name = strings.ReplaceAll(name, "\\", " ")
+	for _, r := range []string{":", "*", "?", "\"", "<", ">", "|"} {
+		name = strings.ReplaceAll(name, r, " ")
+	}
+	fields := strings.Fields(name)
+	return strings.Join(fields, " ")
+}
+
+// truncateFileName shortens s so that its byte length does not exceed maxBytes,
+// cutting at a rune boundary and trimming trailing whitespace.
+func truncateFileName(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	runes := []rune(s)
+	lo, hi := 0, len(runes)
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if len(string(runes[:mid])) <= maxBytes {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return strings.TrimRight(string(runes[:lo]), " ")
 }
 
 func (mi *MediaItem) AddFormats(formats ...*MediaFormat) {
