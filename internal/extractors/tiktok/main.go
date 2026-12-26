@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 
 	"github.com/govdbot/govd/internal/database"
 	"github.com/govdbot/govd/internal/models"
@@ -89,24 +90,64 @@ func GetMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	if !isImageSlide {
 		item := media.NewItem()
 		video := details.Video
-		if video.PlayAddr != nil {
-			item.AddFormats(&models.MediaFormat{
-				Type:       database.MediaTypeVideo,
-				FormatID:   video.PlayAddr.URI,
-				URL:        video.PlayAddr.URLList,
-				VideoCodec: database.MediaCodecAvc,
-				AudioCodec: database.MediaCodecAac,
-				Width:      video.PlayAddr.Width,
-				Height:     video.PlayAddr.Height,
-				Duration:   video.Duration,
-				DownloadSettings: &models.DownloadSettings{
-					// avoid 403 error for videos
-					Cookies: cookies,
-				},
-			})
-			return media, nil
+		downloadSettings := &models.DownloadSettings{
+			// avoid 403 error for videos
+			Cookies: cookies,
 		}
-		return nil, util.ErrUnavailable
+
+		// bitrateInfo lists every available encode, including the full-HD
+		// ones that the web player's default playAddr may not expose.
+		for _, info := range video.BitrateInfo {
+			if info == nil || info.PlayAddr == nil || len(info.PlayAddr.URLList) == 0 {
+				continue
+			}
+			formatID := info.PlayAddr.URLKey
+			if formatID == "" {
+				formatID = info.GearName
+			}
+			if formatID == "" {
+				formatID = info.PlayAddr.URI
+			}
+			if formatID == "" {
+				formatID = "video"
+			}
+			width, height := info.PlayAddr.Width, info.PlayAddr.Height
+			if width == 0 && height == 0 {
+				width, height = video.Width, video.Height
+			}
+			item.AddFormats(&models.MediaFormat{
+				Type:             database.MediaTypeVideo,
+				FormatID:         formatID,
+				URL:              info.PlayAddr.URLList,
+				VideoCodec:       codecFromString(info.CodecType),
+				AudioCodec:       database.MediaCodecAac,
+				Width:            width,
+				Height:           height,
+				Bitrate:          info.Bitrate,
+				Duration:         video.Duration,
+				DownloadSettings: downloadSettings,
+			})
+		}
+
+		// fall back to the default play address if bitrateInfo gave us nothing
+		if len(item.Formats) == 0 && video.PlayAddr != nil {
+			item.AddFormats(&models.MediaFormat{
+				Type:             database.MediaTypeVideo,
+				FormatID:         video.PlayAddr.URI,
+				URL:              video.PlayAddr.URLList,
+				VideoCodec:       database.MediaCodecAvc,
+				AudioCodec:       database.MediaCodecAac,
+				Width:            video.PlayAddr.Width,
+				Height:           video.PlayAddr.Height,
+				Duration:         video.Duration,
+				DownloadSettings: downloadSettings,
+			})
+		}
+
+		if len(item.Formats) == 0 {
+			return nil, util.ErrUnavailable
+		}
+		return media, nil
 	} else {
 		images := details.ImagePost.Images
 		for _, image := range images {
@@ -118,5 +159,20 @@ func GetMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 			})
 		}
 		return media, nil
+	}
+}
+
+func codecFromString(codec string) database.MediaCodec {
+	switch strings.ToLower(codec) {
+	case "h264", "avc", "avc1":
+		return database.MediaCodecAvc
+	case "bytevc1", "h265", "hevc", "hev1", "hvc1":
+		return database.MediaCodecHevc
+	case "av1":
+		return database.MediaCodecAv1
+	case "vp9":
+		return database.MediaCodecVp9
+	default:
+		return database.MediaCodecAvc
 	}
 }

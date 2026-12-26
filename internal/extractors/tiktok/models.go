@@ -63,10 +63,18 @@ type WebImagePost struct {
 }
 
 type WebVideo struct {
-	Duration int32        `json:"duration"`
-	Height   int32        `json:"height"`
-	PlayAddr *WebPlayAddr `json:"PlayAddrStruct"`
-	Width    int32        `json:"width"`
+	Duration    int32             `json:"duration"`
+	Height      int32             `json:"height"`
+	PlayAddr    *WebPlayAddr      `json:"PlayAddrStruct"`
+	BitrateInfo []*WebBitrateInfo `json:"bitrateInfo"`
+	Width       int32             `json:"width"`
+}
+
+type WebBitrateInfo struct {
+	Bitrate   int64        `json:"Bitrate"`
+	CodecType string       `json:"CodecType"`
+	GearName  string       `json:"GearName"`
+	PlayAddr  *WebPlayAddr `json:"PlayAddr"`
 }
 
 type WebImageURL struct {
