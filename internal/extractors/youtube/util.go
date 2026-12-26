@@ -13,56 +13,91 @@ import (
 
 const invEndpoint = "/api/v1/videos/"
 
+type invFormat struct {
+	Itag    string
+	Type    string
+	URL     string
+	Bitrate string
+	Size    string
+}
+
 func ParseInvFormats(data *InvResponse, instance string) []*models.MediaFormat {
 	formats := make([]*models.MediaFormat, 0, len(data.AdaptiveFormats))
-	duration := data.LengthSeconds
-
 	for _, format := range data.AdaptiveFormats {
-		if format.URL == "" {
-			continue
-		}
-		if strings.Contains(format.URL, "dubbed-auto") {
-			// skip auto-dubbed audio formats
-			continue
-		}
-		mediaType, vCodec, aCodec, err := ParseStreamType(format.Type)
-		if err != nil {
-			continue
-		}
-		var bitrate int64
-		if format.Bitrate != "" {
-			bitrate, _ = strconv.ParseInt(format.Bitrate, 10, 32)
-		}
-		var width, height int64
-		if format.Size != "" {
-			dimensions := strings.Split(format.Size, "x")
-			if len(dimensions) == 2 {
-				width, _ = strconv.ParseInt(dimensions[0], 10, 32)
-				height, _ = strconv.ParseInt(dimensions[1], 10, 32)
-			}
-		}
-		// we dont use thumbnails provided by youtube
-		// due to black bars on the sides for some videos
-		formats = append(formats, &models.MediaFormat{
-			Type:       mediaType,
-			VideoCodec: vCodec,
-			AudioCodec: aCodec,
-			FormatID:   format.Itag,
-			Width:      int32(width),
-			Height:     int32(height),
-			Bitrate:    bitrate,
-			Duration:   duration,
-			URL:        []string{ParseInvURL(format.URL, instance)},
-			Title:      data.Title,
-			Artist:     data.Author,
-			DownloadSettings: &models.DownloadSettings{
-				// youtube throttles the download speed
-				// if chunk size is too small
-				ChunkSize: 10 * 1024 * 1024, // 10 MB
-			},
+		formats = appendInvFormat(formats, data, instance, &invFormat{
+			Itag:    format.Itag,
+			Type:    format.Type,
+			URL:     format.URL,
+			Bitrate: format.Bitrate,
+			Size:    format.Size,
+		})
+	}
+	if len(formats) > 0 {
+		return formats
+	}
+	// some videos only expose the muxed formatStreams
+	// (adaptiveFormats is empty), so fall back to them
+	for _, format := range data.FormatStreams {
+		formats = appendInvFormat(formats, data, instance, &invFormat{
+			Itag:    format.Itag,
+			Type:    format.Type,
+			URL:     format.URL,
+			Bitrate: format.Bitrate,
+			Size:    format.Size,
 		})
 	}
 	return formats
+}
+
+func appendInvFormat(
+	formats []*models.MediaFormat,
+	data *InvResponse,
+	instance string,
+	format *invFormat,
+) []*models.MediaFormat {
+	if format.URL == "" {
+		return formats
+	}
+	if strings.Contains(format.URL, "dubbed-auto") {
+		// skip auto-dubbed audio formats
+		return formats
+	}
+	mediaType, vCodec, aCodec, err := ParseStreamType(format.Type)
+	if err != nil {
+		return formats
+	}
+	var bitrate int64
+	if format.Bitrate != "" {
+		bitrate, _ = strconv.ParseInt(format.Bitrate, 10, 32)
+	}
+	var width, height int64
+	if format.Size != "" {
+		dimensions := strings.Split(format.Size, "x")
+		if len(dimensions) == 2 {
+			width, _ = strconv.ParseInt(dimensions[0], 10, 32)
+			height, _ = strconv.ParseInt(dimensions[1], 10, 32)
+		}
+	}
+	// we dont use thumbnails provided by youtube
+	// due to black bars on the sides for some videos
+	return append(formats, &models.MediaFormat{
+		Type:       mediaType,
+		VideoCodec: vCodec,
+		AudioCodec: aCodec,
+		FormatID:   format.Itag,
+		Width:      int32(width),
+		Height:     int32(height),
+		Bitrate:    bitrate,
+		Duration:   data.LengthSeconds,
+		URL:        []string{ParseInvURL(format.URL, instance)},
+		Title:      data.Title,
+		Artist:     data.Author,
+		DownloadSettings: &models.DownloadSettings{
+			// youtube throttles the download speed
+			// if chunk size is too small
+			ChunkSize: 10 * 1024 * 1024, // 10 MB
+		},
+	})
 }
 
 func ParseStreamType(streamType string) (database.MediaType, database.MediaCodec, database.MediaCodec, error) {
