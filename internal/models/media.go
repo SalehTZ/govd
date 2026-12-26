@@ -169,7 +169,6 @@ func (f *MediaFormat) GetFileName() string {
 	return fmt.Sprintf("%s.%s", name, ext)
 }
 
-
 // sanitizeFileName removes characters that are invalid or problematic in file
 // names across operating systems and replaces path separators with spaces.
 func sanitizeFileName(name string) string {

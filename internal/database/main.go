@@ -32,6 +32,11 @@ func getConnectionPool() *pgxpool.Pool {
 }
 
 func getDSN() string {
+	// when a full connection string is provided (e.g. DATABASE_URL from a
+	// managed Postgres), use it verbatim so its options like sslmode apply
+	if config.Env.DatabaseURL != "" {
+		return config.Env.DatabaseURL
+	}
 	return fmt.Sprintf(
 		"host=%s port=%d dbname=%s user=%s password=%s sslmode=disable",
 		config.Env.DBHost, config.Env.DBPort,

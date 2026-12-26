@@ -5,10 +5,10 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
-	"net/url"
-	"strconv"
 	"github.com/joho/godotenv"
 	"go.uber.org/zap"
+	"net/url"
+	"strconv"
 )
 
 var Env = GetDefaultConfig()
