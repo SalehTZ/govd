@@ -15,11 +15,11 @@ var Extractor = &models.Extractor{
 	ID:          "threads",
 	DisplayName: "Threads",
 
-	URLPattern: regexp.MustCompile(`https:\/\/(www\.)?threads\.[^\/]+\/(?:(?:@[^\/]+)\/)?p(?:ost)?\/(?P<id>[a-zA-Z0-9_-]+)`),
+	URLPattern: regexp.MustCompile(`https:\/\/(www\.)?threads\.[^\/]+\/(?:(?:@[^\/]+\/)?(?:post|p)\/|t\/)(?P<id>[a-zA-Z0-9_-]+)`),
 	Host:       []string{"threads"},
 
 	GetFunc: func(ctx *models.ExtractorContext) (*models.ExtractorResponse, error) {
-		media, err := GetEmbedMedia(ctx)
+		media, err := GetPostMedia(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get media: %w", err)
 		}
@@ -27,14 +27,10 @@ var Extractor = &models.Extractor{
 	},
 }
 
-func GetEmbedMedia(ctx *models.ExtractorContext) (*models.Media, error) {
-	embedURL := fmt.Sprintf(
-		"https://www.threads.net/@_/post/%s/embed",
-		ctx.ContentID,
-	)
+func GetPostMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	resp, err := ctx.Fetch(
 		http.MethodGet,
-		embedURL,
+		ctx.ContentURL,
 		&networking.RequestParams{
 			Headers: headers,
 		},
@@ -44,14 +40,18 @@ func GetEmbedMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	}
 	defer resp.Body.Close()
 
-	logger.WriteFile("threads_embed", resp)
+	logger.WriteFile("threads_page", resp)
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("failed to get embed media: %s", resp.Status)
+		return nil, fmt.Errorf("failed to get post page: %s", resp.Status)
 	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response body: %w", err)
 	}
-	return ParseEmbedMedia(ctx, body)
+	post, err := FindPostMedia(body, ctx.ContentID)
+	if err != nil {
+		return nil, err
+	}
+	return BuildMedia(ctx, post)
 }
