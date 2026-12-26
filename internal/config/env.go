@@ -5,6 +5,8 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"net/url"
+	"strconv"
 	"github.com/joho/godotenv"
 	"go.uber.org/zap"
 )
@@ -18,6 +20,28 @@ func loadFromEnv() {
 	parseEnvString("DB_NAME", &Env.DBName, false)
 	parseEnvString("DB_USER", &Env.DBUser, false)
 	parseEnvString("DB_PASSWORD", &Env.DBPassword, false)
+	parseEnvString("DATABASE_URL", &Env.DatabaseURL, false)
+	if Env.DatabaseURL != "" {
+		if u, err := url.Parse(Env.DatabaseURL); err == nil {
+			if u.Hostname() != "" {
+				Env.DBHost = u.Hostname()
+			}
+			if u.Port() != "" {
+				if p, err := strconv.Atoi(u.Port()); err == nil && p > 0 {
+					Env.DBPort = p
+				}
+			}
+			if u.Path != "" && u.Path != "/" {
+				Env.DBName = u.Path[1:]
+			}
+			if u.User != nil {
+				Env.DBUser = u.User.Username()
+				if pw, ok := u.User.Password(); ok {
+					Env.DBPassword = pw
+				}
+			}
+		}
+	}
 	parseEnvString("BOT_TOKEN", &Env.BotToken, true)
 	parseEnvString("BOT_API_URL", &Env.BotAPIURL, false)
 	parseEnvInt("CONCURRENT_UPDATES", &Env.ConcurrentUpdates, false)

@@ -14,6 +14,9 @@ type EnvConfig struct {
 	DBUser     string
 	DBPassword string
 
+	// Optional single connection string (e.g. Altare's DATABASE_URL).
+	DatabaseURL string
+
 	BotAPIURL         string
 	BotToken          string
 	ConcurrentUpdates int
